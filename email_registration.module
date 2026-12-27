@@ -69,6 +69,21 @@ function email_registration_admin_form($form, &$form_state) {
     '#default_value' => $config->get('address_list'),
     '#description' => t('Enter email addresses as regexes to restrict registration, one entry per line. Example: ^[a-zA-Z]{4}\d*@mydomain\.com$ matches "four letters followed by any number of digits followed by @mydomain.com".'),
   );
+  $form[] = array(
+    '#type' => 'help',
+    '#markup' => t('Use these buttons to check if the list of regexes matches any currently unblocked users and/or to see the specific matching users.'),
+  );
+  $form['check_unblocked'] = array(
+    '#type' => 'submit',
+    '#value' => t('Check unblocked'),
+    '#id' => 'check-unblocked',
+  );
+  $form['list_unblocked'] = array(
+    '#type' => 'submit',
+    '#value' => t('List unblocked'),
+    '#id' => 'list-unblocked',
+  );
+
   $form['message'] = array(
     '#type' => 'textfield',
     '#required' => TRUE,
@@ -79,7 +94,83 @@ function email_registration_admin_form($form, &$form_state) {
     '#description' => t('Error message to display if the email address does not validate.'),
   );
 
-  return system_settings_form($form);
+  $form['actions'] = array(
+    '#type' => 'actions',
+    'submit' => array(
+      '#type' => 'submit',
+      '#value' => t('Save configuration'),
+      '#id' => 'save-settings',
+    ),
+  );
+
+  $form['#submit'][] = 'email_registration_admin_form_submit';
+  $form['#theme'] = 'system_settings_form';
+  return $form;
+}
+
+/**
+ * Submission function for the admin form.
+ */
+ function email_registration_admin_form_submit($form, &$form_state) {
+  $address_list = array_map('trim', explode("\n", $form_state['values']['address_list']));
+  if (count($address_list) == 1 && $address_list[0] == '') {
+    $address_list = array();
+  }
+
+  switch($form_state['clicked_button']['#id']) {
+    case 'check-unblocked':
+      if (!empty($address_list)) {
+        foreach ($address_list as $pattern) {
+          $count = (int) db_query('
+            SELECT COUNT(*)
+            FROM {users}
+            WHERE status = 1
+            AND mail REGEXP :pattern', array(':pattern' => $pattern))
+            ->fetchField();
+          if ($count) {
+            backdrop_set_message(format_plural($count, 'One unblocked user matches @pattern.', '@count unblocked users match @pattern.', array('@pattern' => $pattern)), 'info');
+          }
+          else {
+            backdrop_set_message(t('There are no unblocked users that match @pattern.', array('@pattern' => $pattern)), 'info');
+          }
+        }
+      }
+      else {
+        backdrop_set_message(t('There are no regexes.'), 'warning');
+      }
+      break;
+
+    case 'list-unblocked':
+      if (!empty($address_list)) {
+        $matches = db_query('
+          SELECT uid, mail, name
+          FROM {users}
+          WHERE status = 1
+          AND mail REGEXP :pattern', array(':pattern' => '(' . implode(')|(', $address_list) . ')'))
+          ->fetchAllAssoc('uid', PDO::FETCH_ASSOC);
+        if (!empty($matches)) {
+          $items = array();
+          foreach ($matches as $data) {
+            $items[] = t('@mail (!name_link)', array(
+              '@mail' => $data['mail'],
+              '!name_link' => l($data['name'], 'user/' . $data['uid']),
+            ));
+          }
+          backdrop_set_message(t('These unblocked users match the regexes:') . theme('item_list', array('items' => $items)), 'info');
+        }
+        else {
+          backdrop_set_message(t('There are no unblocked users that match the regexes.'), 'info');
+        }
+      }
+      else {
+        backdrop_set_message(t('There are no regexes.'), 'warning');
+      }
+      break;
+
+    case 'save-settings':
+      system_settings_form_submit($form, $form_state);
+      break;
+  }
 }
 
 /**
