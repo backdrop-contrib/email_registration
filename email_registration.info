@@ -1,0 +1,6 @@
+type = module
+name = Email Registration
+description = Allows or restricts registration based on email address regexes.
+backdrop = 1.x
+
+configure = admin/config/people/email_registration

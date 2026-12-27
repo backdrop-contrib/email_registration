@@ -1,0 +1,5 @@
+[EmailRegistrationTest]
+name = Email Registration
+description = Test if the Email Registration module properly allows and denies specified email address regex matches.
+group = Email Registration
+file = email_registration.test
